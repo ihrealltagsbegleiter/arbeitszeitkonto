@@ -1,0 +1,568 @@
+<!-- ============================================================
+     AZK-CLOUD: Anmeldung, Ende-zu-Ende-Verschluesselung, Supabase-Sync
+     Wird von tools/build.py vor das Haupt-Skript der App gesetzt.
+     Supabase speichert nur Chiffretext. Das Team-Passwort verlaesst den Browser nie.
+     ============================================================ -->
+<style>
+#azk-gate{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;
+  background:var(--bg,#0d1117);font-family:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;padding:16px}
+#azk-gate.azk-over{background:rgba(0,0,0,.72)}
+#azk-gate .azk-card{width:100%;max-width:440px;background:var(--card-bg,#161b22);color:var(--brand-text,#e2e8f0);
+  border:1px solid var(--border,#21262d);border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.45);padding:24px 24px 20px}
+#azk-gate h1{font-size:18px;margin:0 0 4px}
+#azk-gate .azk-sub{font-size:12px;color:var(--brand-text-mid,#8b949e);margin-bottom:16px;line-height:1.45}
+#azk-gate label{display:block;font-size:12px;font-weight:600;margin:12px 0 4px}
+#azk-gate input{width:100%;padding:9px 10px;font-size:14px;border-radius:7px;border:1px solid var(--border,#30363d);
+  background:var(--input-bg,#0d1117);color:var(--brand-text,#e2e8f0)}
+#azk-gate .azk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+#azk-gate button{padding:9px 14px;font-size:13px;border-radius:7px;border:1px solid var(--border,#30363d);cursor:pointer;
+  background:transparent;color:var(--brand-text,#e2e8f0)}
+#azk-gate button.azk-pri{background:var(--brand-dark,#22d60a);border-color:var(--brand-dark,#22d60a);color:#06130a;font-weight:700}
+#azk-gate button:disabled{opacity:.55;cursor:wait}
+#azk-gate .azk-link{background:none;border:none;padding:0;font-size:12px;color:var(--brand-text-mid,#8b949e);text-decoration:underline}
+#azk-gate .azk-err{display:none;margin-top:12px;font-size:12px;color:var(--brand-red,#f85149);line-height:1.4}
+#azk-gate .azk-warn{font-size:12px;line-height:1.45;padding:10px 12px;border-radius:7px;margin-top:12px;
+  background:var(--brand-amber-pale,rgba(210,153,34,.13));border:1px solid var(--brand-amber,#d29922)}
+#azk-gate .azk-hist{max-height:320px;overflow:auto;margin-top:8px;font-size:12px}
+#azk-gate .azk-hist div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border,#21262d)}
+#azk-gate .azk-hist button{padding:4px 8px;font-size:11px}
+#azk-gate [data-panel]{display:none}
+#azk-bar{position:fixed;left:10px;bottom:10px;z-index:99990;font:12px 'IBM Plex Sans',system-ui,sans-serif;
+  background:var(--card-bg,#161b22);color:var(--brand-text,#e2e8f0);border:1px solid var(--border,#21262d);
+  border-radius:20px;box-shadow:0 2px 10px rgba(0,0,0,.35);display:none;align-items:center;gap:6px;padding:5px 10px}
+#azk-bar .azk-dot{width:8px;height:8px;border-radius:50%;background:#8b949e;flex:none}
+#azk-bar[data-st="ok"] .azk-dot{background:#2ea043}
+#azk-bar[data-st="saving"] .azk-dot{background:#d29922}
+#azk-bar[data-st="error"] .azk-dot,#azk-bar[data-st="conflict"] .azk-dot{background:#f85149}
+#azk-bar button{font-size:11px;padding:2px 7px;border-radius:10px;border:1px solid var(--border,#30363d);background:transparent;
+  color:var(--brand-text,#e2e8f0);cursor:pointer}
+#azk-bar .azk-menu{display:none;gap:4px}
+#azk-bar.azk-open .azk-menu{display:flex}
+#azk-banner{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:99995;max-width:680px;width:calc(100% - 24px);
+  display:none;font:13px 'IBM Plex Sans',system-ui,sans-serif;background:var(--card-bg,#161b22);color:var(--brand-text,#e2e8f0);
+  border:2px solid var(--brand-red,#f85149);border-radius:10px;padding:12px 14px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#azk-banner .azk-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+#azk-banner button{padding:6px 12px;font-size:12px;border-radius:7px;border:1px solid var(--border,#30363d);background:transparent;
+  color:var(--brand-text,#e2e8f0);cursor:pointer}
+#azk-banner button.azk-pri{background:var(--brand-dark,#22d60a);border-color:var(--brand-dark,#22d60a);color:#06130a;font-weight:700}
+</style>
+
+<div id="azk-gate" role="dialog" aria-modal="true" aria-labelledby="azk-title">
+  <div class="azk-card">
+    <div data-panel="loading"><h1 id="azk-title">Arbeitszeitkonto</h1><div class="azk-sub" data-msg>Wird geladen&#8230;</div></div>
+
+    <form data-panel="login" autocomplete="on">
+      <h1>Arbeitszeitkonto &middot; Anmelden</h1>
+      <div class="azk-sub">Ihre Alltagsbegleiter &ndash; Zugang nur f&uuml;r freigeschaltete Konten der Verwaltung.</div>
+      <label for="azk-email">E-Mail</label><input id="azk-email" type="email" autocomplete="username" required>
+      <label for="azk-pw">Passwort</label><input id="azk-pw" type="password" autocomplete="current-password" required>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button class="azk-pri" type="submit">Anmelden</button>
+        <button class="azk-link" type="button" data-act="forgot">Passwort vergessen?</button></div>
+    </form>
+
+    <form data-panel="unlock" autocomplete="off">
+      <h1>Daten entsperren</h1>
+      <div class="azk-sub">Angemeldet als <strong data-email></strong>. Die Daten sind Ende-zu-Ende verschl&uuml;sselt. Bitte das <strong>Team-Passwort</strong> eingeben.</div>
+      <input type="text" autocomplete="username" style="display:none" aria-hidden="true" tabindex="-1">
+      <label for="azk-team">Team-Passwort</label><input id="azk-team" type="password" autocomplete="off" required>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button class="azk-pri" type="submit">Entsperren</button><button type="button" data-act="logout">Abmelden</button></div>
+    </form>
+
+    <form data-panel="setup" autocomplete="off">
+      <h1>Ersteinrichtung</h1>
+      <div class="azk-sub">Noch keine Daten in der Cloud. Legen Sie das <strong>Team-Passwort</strong> fest, mit dem alle Daten im Browser verschl&uuml;sselt werden. Alle Nutzerinnen der Verwaltung brauchen dieses Passwort zus&auml;tzlich zu ihrem eigenen Login.</div>
+      <label for="azk-new1">Team-Passwort (mind. 12 Zeichen)</label><input id="azk-new1" type="password" autocomplete="new-password" required>
+      <label for="azk-new2">Team-Passwort wiederholen</label><input id="azk-new2" type="password" autocomplete="new-password" required>
+      <div class="azk-warn"><strong>Wichtig:</strong> Das Team-Passwort wird nirgends gespeichert, auch nicht bei Supabase. Ist es verloren, sind die Cloud-Daten unlesbar. Passwort sicher hinterlegen und weiterhin JSON-Backups ziehen.</div>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button class="azk-pri" type="submit">Einrichten</button><button type="button" data-act="logout">Abmelden</button></div>
+    </form>
+
+    <div data-panel="notmember">
+      <h1>Kein Zugriff</h1>
+      <div class="azk-sub">Das Konto <strong data-email></strong> ist angemeldet, aber f&uuml;r das Arbeitszeitkonto nicht freigeschaltet. Bitte die Freischaltung bei der Gesch&auml;ftsleitung anfragen.</div>
+      <div class="azk-row"><button type="button" data-act="logout">Abmelden</button></div>
+    </div>
+
+    <form data-panel="recovery" autocomplete="off">
+      <h1>Neues Login-Passwort</h1>
+      <div class="azk-sub">F&uuml;r <strong data-email></strong>. Das ist Ihr pers&ouml;nliches Login-Passwort, nicht das Team-Passwort.</div>
+      <label for="azk-rec1">Neues Passwort (mind. 10 Zeichen)</label><input id="azk-rec1" type="password" autocomplete="new-password" required>
+      <label for="azk-rec2">Wiederholen</label><input id="azk-rec2" type="password" autocomplete="new-password" required>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button class="azk-pri" type="submit">Speichern</button></div>
+    </form>
+
+    <div data-panel="localconflict">
+      <h1>Nicht hochgeladene &Auml;nderungen</h1>
+      <div class="azk-sub">Auf diesem Ger&auml;t liegen &Auml;nderungen vom <strong data-when></strong>, die nicht in die Cloud gelangt sind. Inzwischen hat <strong data-who></strong> in der Cloud gespeichert. Beide St&auml;nde lassen sich nicht automatisch zusammenf&uuml;hren.</div>
+      <div class="azk-warn">Laden Sie den lokalen Stand als Backup-Datei herunter, bevor Sie mit dem Cloud-Stand weiterarbeiten. Die fehlenden Buchungen k&ouml;nnen Sie dann gezielt nachtragen.</div>
+      <div class="azk-row"><button type="button" data-act="dl-local">Lokalen Stand herunterladen</button>
+        <button class="azk-pri" type="button" data-act="use-cloud">Weiter mit Cloud-Stand</button></div>
+    </div>
+
+    <div data-panel="history">
+      <h1>Cloud-Verlauf</h1>
+      <div class="azk-sub">Fr&uuml;here St&auml;nde (h&ouml;chstens einer je 15 Minuten, bis zu 500). Herunterladen und bei Bedarf &uuml;ber <em>Einstellungen &rarr; Backup importieren</em> zur&uuml;ckspielen.</div>
+      <div class="azk-hist" data-list>Wird geladen&#8230;</div>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button type="button" data-act="close">Schlie&szlig;en</button></div>
+    </div>
+
+    <form data-panel="rekey" autocomplete="off">
+      <h1>Team-Passwort &auml;ndern</h1>
+      <div class="azk-sub">Verschl&uuml;sselt den aktuellen Stand neu. Danach brauchen alle Kolleginnen das neue Passwort. Ratsam, wenn jemand die Verwaltung verl&auml;sst.</div>
+      <input type="text" autocomplete="username" style="display:none" aria-hidden="true" tabindex="-1">
+      <label for="azk-rk0">Aktuelles Team-Passwort</label><input id="azk-rk0" type="password" autocomplete="off" required>
+      <label for="azk-rk1">Neues Team-Passwort (mind. 12 Zeichen)</label><input id="azk-rk1" type="password" autocomplete="new-password" required>
+      <label for="azk-rk2">Neues Team-Passwort wiederholen</label><input id="azk-rk2" type="password" autocomplete="new-password" required>
+      <div class="azk-warn">&Auml;ltere Verlaufsst&auml;nde bleiben mit dem alten Passwort verschl&uuml;sselt.</div>
+      <div class="azk-err" data-err></div>
+      <div class="azk-row"><button class="azk-pri" type="submit">Passwort &auml;ndern</button><button type="button" data-act="close">Abbrechen</button></div>
+    </form>
+
+    <div data-panel="fatal"><h1>Fehler</h1><div class="azk-sub" data-msg></div>
+      <div class="azk-row"><button type="button" data-act="reload">Neu laden</button></div></div>
+  </div>
+</div>
+
+<div id="azk-bar" data-st="idle" aria-live="polite">
+  <span class="azk-dot"></span><span data-txt>Cloud</span>
+  <button type="button" data-act="menu" title="Cloud-Men&uuml;">&#8943;</button>
+  <span class="azk-menu">
+    <button type="button" data-act="history">Verlauf</button>
+    <button type="button" data-act="rekey">Team-Passwort</button>
+    <button type="button" data-act="lock">Sperren</button>
+    <button type="button" data-act="logout">Abmelden</button>
+  </span>
+</div>
+<div id="azk-banner" role="alert"><div data-txt></div><div class="azk-row" data-btns></div></div>
+
+<script src="vendor/supabase-2.120.0.js"></script>
+<script>
+(function(){
+'use strict';
+var CFG={
+  url:'https://somleqyaaeuxeduhfixv.supabase.co',
+  key:'sb_publishable_0Z_AXeRl2l-4gQ1UWL201w_LDrRnZ5U',
+  iter:600000, pollMs:20000, idleMs:30*60*1000, debounceMs:800, minTeamPw:12
+};
+var K_STATE='azk_data_v1', K_LOGARCH='azk_log_archive_v1', K_PENDING='azk_cloud_pending_v1';
+var LOCAL_DATA_KEYS=['azk_data_v1','azk_data_v1_backup_prev','azk_data_v1_backup_hour','azk_data_v1_backup_day','azk_log_archive_v1'];
+var AAD_PAYLOAD='azk-payload-v1', AAD_VERIFIER='azk-verifier-v1', VERIFIER_TEXT='AZK-VAULT-OK';
+
+var gate=document.getElementById('azk-gate'), bar=document.getElementById('azk-bar'), banner=document.getElementById('azk-banner');
+var origSet=Storage.prototype.setItem, origRemove=Storage.prototype.removeItem;
+var C={sb:null,user:null,key:null,salt:null,iter:null,version:null,vault:null,pushing:false,dirty:false,readonly:false,
+       started:false,debounce:null,retry:null,failCount:0,lastActivity:Date.now(),recovery:false,pushPromise:null};
+window.__azkCloud=C; // nur zur Diagnose in der Konsole; enthaelt keinen exportierbaren Schluessel
+
+// ---------- UI-Helfer ----------
+function panel(name){
+  gate.style.display='flex';
+  gate.querySelectorAll('[data-panel]').forEach(function(p){p.style.display=(p.getAttribute('data-panel')===name)?'block':'none';});
+  var p=gate.querySelector('[data-panel="'+name+'"]');
+  if(p){p.querySelectorAll('[data-err]').forEach(function(e){e.style.display='none';e.textContent='';});
+    p.querySelectorAll('[data-email]').forEach(function(e){e.textContent=C.user?C.user.email:'';});
+    var f=p.querySelector('input:not([style*="display:none"])');if(f)setTimeout(function(){f.focus();},50);}
+  return p;
+}
+function hideGate(){gate.style.display='none';gate.classList.remove('azk-over');}
+function err(p,msg){var e=p.querySelector('[data-err]');if(e){e.textContent=msg;e.style.display='block';}}
+function busy(p,on){p.querySelectorAll('button').forEach(function(b){b.disabled=!!on;});}
+function fatal(msg){var p=panel('fatal');p.querySelector('[data-msg]').textContent=msg;}
+function fmtTime(d){try{return new Date(d).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});}catch(e){return String(d);}}
+function setStatus(st,txt){
+  bar.setAttribute('data-st',st);
+  var t={ok:'Gespeichert',saving:'Speichert…',error:'Nicht synchronisiert',conflict:'Schreibgeschützt',idle:'Cloud'}[st]||st;
+  bar.querySelector('[data-txt]').textContent=(txt||t)+(C.version!=null?' · v'+C.version:'');
+  bar.title=(C.user?C.user.email:'')+(txt?' – '+txt:'');
+}
+function showBanner(text,buttons){
+  banner.querySelector('[data-txt]').textContent=text;
+  var b=banner.querySelector('[data-btns]');b.innerHTML='';
+  (buttons||[]).forEach(function(x){var el=document.createElement('button');el.type='button';el.textContent=x.label;
+    if(x.pri)el.className='azk-pri';el.onclick=x.fn;b.appendChild(el);});
+  banner.style.display='block';
+}
+function appToast(msg){try{if(typeof window.toast==='function')window.toast(msg);}catch(e){}}
+
+// ---------- Krypto ----------
+function b64(buf){var u=new Uint8Array(buf),s='',STEP=8192;for(var i=0;i<u.length;i+=STEP)s+=String.fromCharCode.apply(null,u.subarray(i,i+STEP));return btoa(s);}
+function unb64(s){var bin=atob(s),u=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
+var TE=new TextEncoder(), TD=new TextDecoder();
+async function deriveKey(pw,saltB64,iter){
+  var mat=await crypto.subtle.importKey('raw',TE.encode(pw),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(saltB64),iterations:iter,hash:'SHA-256'},mat,
+    {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function encBytes(key,bytes,aad){
+  var iv=crypto.getRandomValues(new Uint8Array(12));
+  var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv,additionalData:TE.encode(aad)},key,bytes);
+  return {iv:b64(iv),ct:b64(ct)};
+}
+async function decBytes(key,ivB64,ctB64,aad){
+  return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(ivB64),additionalData:TE.encode(aad)},key,unb64(ctB64)));
+}
+async function gzip(str){var s=new Blob([TE.encode(str)]).stream().pipeThrough(new CompressionStream('gzip'));return new Uint8Array(await new Response(s).arrayBuffer());}
+async function gunzip(bytes){var s=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));return await new Response(s).text();}
+async function encryptPayload(key,obj){return encBytes(key,await gzip(JSON.stringify(obj)),AAD_PAYLOAD);}
+async function decryptPayload(key,ivB64,ctB64){return JSON.parse(await gunzip(await decBytes(key,ivB64,ctB64,AAD_PAYLOAD)));}
+async function checkVerifier(key,v){
+  try{return TD.decode(await decBytes(key,v.verifier_iv,v.verifier_ct,AAD_VERIFIER))===VERIFIER_TEXT;}catch(e){return false;}
+}
+function newSalt(){return b64(crypto.getRandomValues(new Uint8Array(32)));}
+
+// ---------- Lokaler Speicher ----------
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function purgeLocal(){LOCAL_DATA_KEYS.forEach(function(k){try{origRemove.call(localStorage,k);}catch(e){}});}
+function getPending(){try{return JSON.parse(lsGet(K_PENDING)||'null');}catch(e){return null;}}
+function setPending(base){origSet.call(localStorage,K_PENDING,JSON.stringify({base:base,at:new Date().toISOString(),user:C.user&&C.user.email}));}
+function clearPending(){try{origRemove.call(localStorage,K_PENDING);}catch(e){}}
+function currentPayload(){return {fmt:'azk-cloud-1',state:lsGet(K_STATE),logArchive:lsGet(K_LOGARCH),savedAt:new Date().toISOString()};}
+function downloadText(text,name){
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(a.href);},500);
+}
+function stamp(){var d=new Date(),p=function(n){return String(n).padStart(2,'0');};return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_'+p(d.getHours())+p(d.getMinutes());}
+function downloadState(stateStr,label){
+  if(!stateStr){alert('Kein Datenstand vorhanden.');return;}
+  downloadText(stateStr,'azk_backup_'+label+'_'+stamp()+'.json');
+}
+
+// ---------- Supabase-Fehler ----------
+function isAuthErr(e){return !!e&&(e.status===401||e.code==='PGRST301'||e.code==='PGRST303'||/jwt|token/i.test(e.message||''));}
+function isConflict(e){return !!e&&/version_conflict/.test(e.message||'');}
+function errText(e){
+  if(!e)return 'Unbekannter Fehler';
+  var m=e.message||String(e);
+  if(/Invalid login credentials/i.test(m))return 'E-Mail oder Passwort falsch.';
+  if(/Email not confirmed/i.test(m))return 'E-Mail-Adresse ist noch nicht bestätigt.';
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return 'Keine Verbindung zum Server. Internet prüfen.';
+  return m;
+}
+
+// ---------- Ablauf ----------
+async function boot(){
+  panel('loading');
+  if(!window.crypto||!crypto.subtle||typeof CompressionStream==='undefined'||typeof DecompressionStream==='undefined'){
+    fatal('Dieser Browser ist zu alt (Web Crypto/Compression fehlt). Bitte aktuellen Chrome, Edge, Firefox oder Safari verwenden.');return;
+  }
+  if(!window.supabase||!window.supabase.createClient){fatal('Supabase-Bibliothek konnte nicht geladen werden.');return;}
+  if(!getPending())purgeLocal(); // Klartext von frueheren Sitzungen entfernen
+  C.sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'azk-cloud-auth'}});
+  C.sb.auth.onAuthStateChange(function(ev,session){
+    if(ev==='PASSWORD_RECOVERY'){C.recovery=true;C.user=session&&session.user;panel('recovery');}
+    if(ev==='SIGNED_OUT'&&C.started&&!C.loggingOut){reauth();}
+  });
+  var r=await C.sb.auth.getSession();
+  if(C.recovery)return;
+  if(r.error||!r.data.session){panel('login');return;}
+  C.user=r.data.session.user;
+  await afterLogin();
+}
+
+async function afterLogin(){
+  panel('loading');
+  var m=await C.sb.from('azk_members').select('user_id').eq('user_id',C.user.id).maybeSingle();
+  if(m.error){fatal('Mitgliedschaft konnte nicht geprüft werden: '+errText(m.error));return;}
+  if(!m.data){panel('notmember');return;}
+  if(C.started){hideGate();setStatus('saving');schedulePush(0);return;} // Wiederanmeldung waehrend der Arbeit
+  var v=await fetchVault();
+  if(v.error){fatal('Daten konnten nicht geladen werden: '+errText(v.error));return;}
+  C.vault=v.data;
+  panel(v.data?'unlock':'setup');
+}
+function fetchVault(){
+  return C.sb.from('azk_vault').select('kdf_salt,kdf_iter,verifier_iv,verifier_ct,payload_iv,payload_ct,enc,version,updated_at,updated_by_email').eq('id',1).maybeSingle();
+}
+
+async function onUnlock(p){
+  var pw=document.getElementById('azk-team').value;
+  if(!pw){err(p,'Bitte Team-Passwort eingeben.');return;}
+  busy(p,true);
+  try{
+    var fr=await fetchVault();                       // frisch laden: das Entsperr-Fenster kann lange offen gewesen sein
+    if(fr.error){if(isAuthErr(fr.error)){panel('login');return;}err(p,errText(fr.error));return;}
+    if(!fr.data){panel('setup');return;}
+    C.vault=fr.data;
+    var v=C.vault, key=await deriveKey(pw,v.kdf_salt,v.kdf_iter);
+    if(!(await checkVerifier(key,v))){err(p,'Team-Passwort falsch.');return;}
+    var payload=null;
+    if(v.payload_ct){
+      try{payload=await decryptPayload(key,v.payload_iv,v.payload_ct);}
+      catch(e){err(p,'Cloud-Daten lassen sich nicht entschlüsseln (beschädigt?). Bitte Verlauf prüfen.');return;}
+      if(!payload||payload.fmt!=='azk-cloud-1'){err(p,'Unbekanntes Datenformat in der Cloud.');return;}
+    }
+    C.key=key;C.salt=v.kdf_salt;C.iter=v.kdf_iter;C.version=v.version;
+    document.getElementById('azk-team').value='';
+    var pend=getPending(), local=lsGet(K_STATE);
+    if(pend&&local){
+      if(pend.base===v.version){startApp({resume:true});return;}           // lokale Aenderungen sind neuer -> hochladen
+      var lp=panel('localconflict');
+      lp.querySelector('[data-when]').textContent=fmtTime(pend.at);
+      lp.querySelector('[data-who]').textContent=(v.updated_by_email||'jemand')+' ('+fmtTime(v.updated_at)+')';
+      C._cloudPayload=payload;return;
+    }
+    applyCloud(payload);startApp({});
+  }catch(e){err(p,errText(e));}
+  finally{busy(p,false);}
+}
+
+function applyCloud(payload){
+  purgeLocal();clearPending();
+  if(payload&&payload.state)origSet.call(localStorage,K_STATE,payload.state);
+  if(payload&&payload.logArchive)origSet.call(localStorage,K_LOGARCH,payload.logArchive);
+}
+
+async function onSetup(p){
+  var a=document.getElementById('azk-new1').value,b=document.getElementById('azk-new2').value;
+  if(a.length<CFG.minTeamPw){err(p,'Mindestens '+CFG.minTeamPw+' Zeichen.');return;}
+  if(a!==b){err(p,'Passwörter stimmen nicht überein.');return;}
+  busy(p,true);
+  try{
+    var salt=newSalt(),key=await deriveKey(a,salt,CFG.iter),ver=await encBytes(key,TE.encode(VERIFIER_TEXT),AAD_VERIFIER);
+    var r=await C.sb.from('azk_vault').insert({id:1,kdf_salt:salt,kdf_iter:CFG.iter,verifier_iv:ver.iv,verifier_ct:ver.ct,version:0,updated_by:C.user.id});
+    if(r.error){err(p,/duplicate/i.test(r.error.message)?'Inzwischen wurde die Cloud von jemand anderem eingerichtet. Bitte neu laden.':errText(r.error));return;}
+    C.key=key;C.salt=salt;C.iter=CFG.iter;C.version=0;
+    document.getElementById('azk-new1').value='';document.getElementById('azk-new2').value='';
+    applyCloud(null);startApp({setup:true});
+  }catch(e){err(p,errText(e));}
+  finally{busy(p,false);}
+}
+
+function startApp(opt){
+  hideGate();
+  Storage.prototype.setItem=function(k,val){
+    origSet.call(this,k,val);
+    if(this===localStorage&&C.started&&(k===K_STATE||k===K_LOGARCH))onLocalWrite();
+  };
+  C.started=true;
+  var src=document.getElementById('azk-main');
+  var s=document.createElement('script');s.text=src.textContent;src.parentNode.removeChild(src);document.body.appendChild(s);
+  installAppHooks();
+  bar.style.display='flex';setStatus(opt.resume?'saving':'ok');
+  if(opt.resume){setPending(C.version);schedulePush(0);appToast('Nicht hochgeladene Änderungen werden jetzt gespeichert');}
+  if(opt.setup)setTimeout(function(){alert('Cloud eingerichtet.\n\nNächster Schritt: Einstellungen → „Backup importieren…“ und das aktuelle JSON-Backup (oder die .azk-Datei) aus der bisherigen App einspielen. Der Stand wird danach automatisch verschlüsselt in die Cloud gespeichert.');},300);
+  setInterval(poll,CFG.pollMs);
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')poll();});
+  ['mousedown','keydown','touchstart','wheel'].forEach(function(ev){document.addEventListener(ev,function(){C.lastActivity=Date.now();},{passive:true,capture:true});});
+  setInterval(function(){if(Date.now()-C.lastActivity>CFG.idleMs&&!getPending()&&!C.pushing)lock(true);},60000);
+}
+
+function installAppHooks(){
+  if(typeof window.saveState==='function'){
+    var orig=window.saveState;
+    window.saveState=function(){
+      if(C.readonly){appToast('SPEICHERN BLOCKIERT: Die Cloud-Daten wurden zwischenzeitlich geändert. Bitte neu laden.');return false;}
+      return orig.apply(this,arguments);
+    };
+  }
+  window.resetAllData=async function(){
+    if(C.readonly){appToast('Schreibgeschützt – bitte neu laden.');return;}
+    if(!confirm('ALLE Daten in der Cloud löschen?\n\nDas betrifft das gesamte Team: Buchungen, Korrekturen, Mitarbeiter, Archiv, Protokoll.'))return;
+    if(!confirm('Wirklich sicher? Frühere Stände bleiben nur im Cloud-Verlauf erhalten.'))return;
+    purgeLocal();setPending(C.version);
+    var ok=await pushNow();
+    if(ok){clearPending();location.reload();}
+    else alert('Zurücksetzen in der Cloud fehlgeschlagen. Bitte Status unten links prüfen.');
+  };
+}
+
+// ---------- Speichern ----------
+function onLocalWrite(){
+  if(C.readonly){showConflictBanner('Diese Änderung wurde nur lokal übernommen und NICHT in der Cloud gespeichert.');return;}
+  if(!getPending())setPending(C.version);
+  C.dirty=true;
+  schedulePush(CFG.debounceMs);
+}
+function schedulePush(ms){
+  clearTimeout(C.debounce);
+  setStatus('saving');
+  C.debounce=setTimeout(function(){pushNow();},ms);
+}
+function pushNow(){
+  if(C.pushing){C.dirty=true;return C.pushPromise;}
+  C.pushPromise=doPush();return C.pushPromise;
+}
+async function doPush(){
+  if(C.readonly||!C.key)return false;
+  C.pushing=true;C.dirty=false;clearTimeout(C.retry);setStatus('saving');
+  var ok=false;
+  try{
+    var enc=await encryptPayload(C.key,currentPayload());
+    var r=await C.sb.rpc('azk_save',{p_iv:enc.iv,p_ct:enc.ct,p_expected:C.version});
+    if(r.error){
+      if(isConflict(r.error)){await onPushConflict();return false;}
+      if(isAuthErr(r.error)){reauth();return false;}
+      throw r.error;
+    }
+    C.version=r.data;C.failCount=0;ok=true;
+    if(C.dirty)setPending(C.version);else clearPending();
+    setStatus('ok','Gespeichert '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'}));
+  }catch(e){
+    C.failCount++;var wait=Math.min(60000,2000*Math.pow(2,C.failCount-1));
+    setStatus('error','Nicht synchronisiert: '+errText(e)+' – neuer Versuch in '+Math.round(wait/1000)+' s');
+    C.retry=setTimeout(function(){pushNow();},wait);
+  }finally{
+    C.pushing=false;
+    if(ok&&C.dirty&&!C.readonly)schedulePush(CFG.debounceMs);
+  }
+  return ok;
+}
+function reauth(){
+  setStatus('error','Sitzung abgelaufen');
+  gate.classList.add('azk-over');panel('login');
+  var p=gate.querySelector('[data-panel="login"]');err(p,'Sitzung abgelaufen. Bitte erneut anmelden – Ihre Änderungen bleiben erhalten und werden danach gespeichert.');
+  if(C.user)document.getElementById('azk-email').value=C.user.email||'';
+}
+
+// ---------- Konflikte ----------
+async function headInfo(){
+  var r=await C.sb.rpc('azk_head');
+  if(r.error||!r.data||!r.data.length)return null;return r.data[0];
+}
+function setReadonly(){C.readonly=true;clearTimeout(C.debounce);clearTimeout(C.retry);setStatus('conflict');}
+async function onPushConflict(){
+  setReadonly();
+  var h=await headInfo();
+  showConflictBanner('Ihre letzte Änderung konnte NICHT gespeichert werden: '+(h?(h.updated_by_email||'Jemand')+' hat um '+fmtTime(h.updated_at):'jemand hat zwischenzeitlich')+' gespeichert.');
+}
+function showConflictBanner(text){
+  showBanner(text+' Bitte den eigenen Stand sichern und dann neu laden; fehlende Einträge danach erneut erfassen.',[
+    {label:'Meinen Stand herunterladen',fn:function(){downloadState(lsGet(K_STATE),'lokal_konflikt');}},
+    {label:'Neu laden (Cloud-Stand)',pri:true,fn:function(){clearPending();purgeLocal();location.reload();}}
+  ]);
+}
+async function poll(){
+  if(!C.started||C.pushing||C.readonly||document.visibilityState!=='visible')return;
+  var r=await C.sb.rpc('azk_head');
+  if(r.error){if(isAuthErr(r.error))reauth();return;}
+  var h=r.data&&r.data[0];if(!h||C.pushing||C.readonly)return;
+  if(h.version>C.version){
+    setReadonly();
+    if(getPending()){showConflictBanner('Konflikt: '+(h.updated_by_email||'Jemand')+' hat um '+fmtTime(h.updated_at)+' gespeichert, während Ihre Änderung noch nicht hochgeladen war.');return;}
+    showBanner((h.updated_by_email||'Jemand')+' hat um '+fmtTime(h.updated_at)+' neue Daten gespeichert. Bitte neu laden, um mit dem aktuellen Stand weiterzuarbeiten (bis dahin schreibgeschützt).',
+      [{label:'Jetzt neu laden',pri:true,fn:function(){purgeLocal();location.reload();}}]);
+  }
+}
+
+// ---------- Sperren / Abmelden ----------
+async function settle(){
+  if(getPending()||C.pushing){setStatus('saving');var ok=await pushNow();if(!ok&&getPending()){
+    return confirm('Es gibt nicht gespeicherte Änderungen. Trotzdem fortfahren? Die Änderungen bleiben auf diesem Gerät und werden beim nächsten Entsperren hochgeladen, sofern niemand zwischenzeitlich speichert.');}}
+  return true;
+}
+async function lock(auto){
+  if(!auto&&!(await settle()))return;
+  if(!getPending())purgeLocal();
+  location.reload();
+}
+async function logout(){
+  if(C.started&&!(await settle()))return;
+  if(!getPending())purgeLocal();
+  C.loggingOut=true;
+  try{await C.sb.auth.signOut();}catch(e){}
+  location.reload();
+}
+window.addEventListener('beforeunload',function(e){if(C.started&&(getPending()||C.pushing)){e.preventDefault();e.returnValue='';}});
+window.addEventListener('pagehide',function(){if(C.started&&!getPending()&&!C.pushing)purgeLocal();});
+
+// ---------- Verlauf ----------
+async function openHistory(){
+  gate.classList.add('azk-over');var p=panel('history');var list=p.querySelector('[data-list]');list.textContent='Wird geladen…';
+  var r=await C.sb.from('azk_vault_history').select('id,version,kdf_salt,saved_at,saved_by_email').order('archived_at',{ascending:false}).limit(100);
+  if(r.error){list.textContent='';err(p,errText(r.error));return;}
+  list.innerHTML='';
+  if(!r.data.length){list.textContent='Noch keine früheren Stände.';return;}
+  r.data.forEach(function(h){
+    var row=document.createElement('div'),t=document.createElement('span'),b=document.createElement('button');
+    t.textContent=fmtTime(h.saved_at)+' · v'+h.version+' · '+(h.saved_by_email||'?')+(h.kdf_salt!==C.salt?' (altes Passwort)':'');
+    b.type='button';b.textContent='Herunterladen';b.onclick=function(){downloadHistory(h.id,p);};
+    row.appendChild(t);row.appendChild(b);list.appendChild(row);
+  });
+}
+async function downloadHistory(id,p){
+  var r=await C.sb.from('azk_vault_history').select('version,kdf_salt,kdf_iter,payload_iv,payload_ct').eq('id',id).single();
+  if(r.error){err(p,errText(r.error));return;}
+  var h=r.data,key=C.key;
+  try{
+    if(h.kdf_salt!==C.salt){var pw=prompt('Dieser Stand ist mit einem früheren Team-Passwort verschlüsselt. Bitte das damalige Passwort eingeben:');if(!pw)return;key=await deriveKey(pw,h.kdf_salt,h.kdf_iter);}
+    var pl=await decryptPayload(key,h.payload_iv,h.payload_ct);
+    downloadState(pl.state,'cloud_v'+h.version);
+  }catch(e){err(p,'Entschlüsseln fehlgeschlagen (falsches Passwort?).');}
+}
+
+// ---------- Team-Passwort aendern ----------
+async function onRekey(p){
+  var cur=document.getElementById('azk-rk0').value,a=document.getElementById('azk-rk1').value,b=document.getElementById('azk-rk2').value;
+  if(a.length<CFG.minTeamPw){err(p,'Neues Passwort: mindestens '+CFG.minTeamPw+' Zeichen.');return;}
+  if(a!==b){err(p,'Neue Passwörter stimmen nicht überein.');return;}
+  if(C.readonly){err(p,'Schreibgeschützt – bitte zuerst neu laden.');return;}
+  busy(p,true);
+  try{
+    if(getPending()||C.pushing){var ok=await pushNow();if(!ok){err(p,'Aktueller Stand ist noch nicht gespeichert. Bitte später erneut versuchen.');return;}}
+    var oldKey=await deriveKey(cur,C.salt,C.iter);
+    if(!(await checkVerifier(oldKey,C.vault))){err(p,'Aktuelles Team-Passwort falsch.');return;}
+    var salt=newSalt(),key=await deriveKey(a,salt,CFG.iter);
+    var ver=await encBytes(key,TE.encode(VERIFIER_TEXT),AAD_VERIFIER),enc=await encryptPayload(key,currentPayload());
+    var r=await C.sb.rpc('azk_rekey',{p_salt:salt,p_iter:CFG.iter,p_viv:ver.iv,p_vct:ver.ct,p_iv:enc.iv,p_ct:enc.ct,p_expected:C.version});
+    if(r.error){if(isConflict(r.error)){await onPushConflict();hideGate();return;}err(p,errText(r.error));return;}
+    C.key=key;C.salt=salt;C.iter=CFG.iter;C.version=r.data;
+    C.vault=Object.assign({},C.vault,{kdf_salt:salt,kdf_iter:CFG.iter,verifier_iv:ver.iv,verifier_ct:ver.ct});
+    ['azk-rk0','azk-rk1','azk-rk2'].forEach(function(id){document.getElementById(id).value='';});
+    hideGate();setStatus('ok');alert('Team-Passwort geändert. Bitte das neue Passwort sicher an alle Kolleginnen weitergeben.');
+  }catch(e){err(p,errText(e));}
+  finally{busy(p,false);}
+}
+
+// ---------- Ereignisse ----------
+gate.querySelector('[data-panel="login"]').addEventListener('submit',async function(e){
+  e.preventDefault();var p=this;busy(p,true);
+  try{
+    var r=await C.sb.auth.signInWithPassword({email:document.getElementById('azk-email').value.trim(),password:document.getElementById('azk-pw').value});
+    document.getElementById('azk-pw').value='';
+    if(r.error){err(p,errText(r.error));return;}
+    if(C.started&&C.user&&r.data.user.id!==C.user.id){err(p,'Bitte mit demselben Konto anmelden wie zuvor ('+C.user.email+').');await C.sb.auth.signOut({scope:'local'});return;}
+    C.user=r.data.user;await afterLogin();
+  }catch(ex){err(p,errText(ex));}
+  finally{busy(p,false);}
+});
+gate.querySelector('[data-panel="unlock"]').addEventListener('submit',function(e){e.preventDefault();onUnlock(this);});
+gate.querySelector('[data-panel="setup"]').addEventListener('submit',function(e){e.preventDefault();onSetup(this);});
+gate.querySelector('[data-panel="rekey"]').addEventListener('submit',function(e){e.preventDefault();onRekey(this);});
+gate.querySelector('[data-panel="recovery"]').addEventListener('submit',async function(e){
+  e.preventDefault();var p=this,a=document.getElementById('azk-rec1').value,b=document.getElementById('azk-rec2').value;
+  if(a.length<10){err(p,'Mindestens 10 Zeichen.');return;}if(a!==b){err(p,'Passwörter stimmen nicht überein.');return;}
+  busy(p,true);var r=await C.sb.auth.updateUser({password:a});busy(p,false);
+  if(r.error){err(p,errText(r.error));return;}
+  history.replaceState(null,'',location.pathname);C.recovery=false;C.user=r.data.user;await afterLogin();
+});
+gate.addEventListener('click',async function(e){
+  var a=e.target.closest('[data-act]');if(!a)return;var act=a.getAttribute('data-act');
+  if(act==='logout')logout();
+  else if(act==='reload')location.reload();
+  else if(act==='close'){hideGate();}
+  else if(act==='dl-local')downloadState(lsGet(K_STATE),'lokal_nicht_hochgeladen');
+  else if(act==='use-cloud'){if(!confirm('Mit dem Cloud-Stand weiterarbeiten? Der lokale Stand wird verworfen (sofern nicht heruntergeladen).'))return;applyCloud(C._cloudPayload);C._cloudPayload=null;startApp({});}
+  else if(act==='forgot'){
+    var p=gate.querySelector('[data-panel="login"]'),em=document.getElementById('azk-email').value.trim();
+    if(!em){err(p,'Bitte zuerst die E-Mail-Adresse eintragen.');return;}
+    var r=await C.sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});
+    err(p,r.error?errText(r.error):'Falls das Konto existiert, wurde eine E-Mail zum Zurücksetzen verschickt.');
+  }
+});
+bar.addEventListener('click',function(e){
+  var a=e.target.closest('[data-act]');if(!a)return;var act=a.getAttribute('data-act');
+  if(act==='menu')bar.classList.toggle('azk-open');
+  else if(act==='history')openHistory();
+  else if(act==='rekey'){gate.classList.add('azk-over');panel('rekey');}
+  else if(act==='lock')lock(false);
+  else if(act==='logout')logout();
+});
+
+boot().catch(function(e){console.error(e);fatal('Start fehlgeschlagen: '+errText(e));});
+})();
+</script>
